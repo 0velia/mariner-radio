@@ -104,6 +104,20 @@
   #glow::after { content: ""; position: absolute; inset: 0; background: rgba(10,8,20,0.38); }
   body.t-glow #glow { display: block; }
   body.t-glow .list { background: rgba(16,12,26,0.94); }
+  /* tall screens (an iPad in portrait): 1rem = 16px on a 768 px wide screen, art above the song */
+  @media (max-aspect-ratio: 1/1) {
+    html { font-size: 2.0833vw; }
+    .screen { padding: 3rem 2.5rem; }
+    .now { flex-direction: column; align-items: flex-start; gap: 2rem; }
+    .art { width: 26rem; height: 26rem; align-self: center; }
+    .info { width: 100%; }
+    .top { flex-wrap: wrap; gap: 0.75rem; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .panes { flex-direction: column; }
+    .genres { width: auto; flex-direction: row; flex-wrap: wrap; overflow: visible; }
+    .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .settings, .list { padding: 2.5rem; }
+  }
 </style>
 </head>
 <body>
