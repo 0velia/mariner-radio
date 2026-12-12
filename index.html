@@ -9,34 +9,40 @@
      Song info comes from the Radiolise metadata service, album art from the iTunes search.
      The waves follow the music when the station allows it (CORS), otherwise they move on their own. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=VT323&display=swap" rel="stylesheet">
 <style>
   /* everything scales with the screen: 1rem = 16px on a 1024 px wide screen */
   html { font-size: 1.5625vw; }
   @media (min-aspect-ratio: 16/9) { html { font-size: 2.7778vh; } }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1b2b; }
-  body { color: #e8f1f5; font-family: Inter, system-ui, sans-serif; cursor: default; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  body { color: var(--txt); font-family: Inter, system-ui, sans-serif; cursor: default; user-select: none; }
   #waves { position: fixed; left: 0; bottom: 0; width: 100vw; height: 30vh; display: block; }
   .screen { position: relative; height: 100vh; box-sizing: border-box; padding: 3.5rem 4rem; display: flex; flex-direction: column; justify-content: space-between; }
   .top, .bottom { display: flex; align-items: center; justify-content: space-between; }
   .bottom { align-items: flex-end; }
-  .onair { display: flex; align-items: center; gap: 0.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9fb8c6; }
-  .dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: #7fd3e0; animation: pulse 2s ease-in-out infinite; }
+  .onair { display: flex; align-items: center; gap: 0.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mut); }
+  .dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: var(--acc); animation: pulse 2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
-  .muted { font-size: 1.125rem; color: #9fb8c6; }
+  .muted { font-size: 1.125rem; color: var(--mut); }
+  /* Mariner Pro's M logo and wordmark (Space Grotesk 700, wide caps, as in the app) */
+  .brandrow { display: flex; align-items: center; gap: 0.625rem; }
+  .logo-m { width: 2rem; height: 1.5rem; flex: none; }
+  .logo-m .lm-main { fill: var(--logo-m); }
+  .logo-m .lm-stem { fill: var(--logo-stem); }
+  .brandname { font-family: 'Space Grotesk', Inter, sans-serif; font-weight: 700; font-size: 1.125rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--txt); }
   .now { display: flex; gap: 3rem; align-items: center; }
-  .art { width: 17.5rem; height: 17.5rem; flex: none; border-radius: 1rem; background: #1d4a6b; position: relative; overflow: hidden; box-shadow: 0 1.25rem 3rem rgba(0,0,0,0.45); }
-  .art .c1 { position: absolute; width: 12.5rem; height: 12.5rem; border-radius: 50%; background: #e0875a; left: 7.5rem; top: -2.5rem; }
-  .art .c2 { position: absolute; width: 10rem; height: 10rem; border-radius: 50%; background: #2c7a8f; left: -1.9rem; top: 8.75rem; }
+  .art { width: 17.5rem; height: 17.5rem; flex: none; border-radius: 1rem; background: var(--art); position: relative; overflow: hidden; box-shadow: 0 1.25rem 3rem rgba(0,0,0,0.45); }
+  .art .c1 { position: absolute; width: 12.5rem; height: 12.5rem; border-radius: 50%; background: var(--c1); left: 7.5rem; top: -2.5rem; }
+  .art .c2 { position: absolute; width: 10rem; height: 10rem; border-radius: 50%; background: var(--c2); left: -1.9rem; top: 8.75rem; }
   .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.8s; }
   .art img.on { opacity: 1; }
   .info { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
-  .station { font-size: 1.25rem; font-weight: 500; color: #7fd3e0; }
+  .station { font-size: 1.25rem; font-weight: 500; color: var(--acc); }
   h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 3.5rem; line-height: 1.05; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .artist { font-size: 1.75rem; color: #c3d5de; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .album { font-size: 1.125rem; color: #9fb8c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artist { font-size: 1.75rem; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .album { font-size: 1.125rem; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .eq { display: flex; align-items: flex-end; gap: 0.3125rem; height: 2rem; }
-  .eq i { width: 0.375rem; height: 100%; border-radius: 0.1875rem; background: #7fd3e0; transform-origin: 50% 100%; transform: scaleY(0.3); }
+  .eq i { width: 0.375rem; height: 100%; border-radius: 0.1875rem; background: var(--acc); transform-origin: 50% 100%; transform: scaleY(0.3); }
   /* station only: no song info from this station */
   .idle .now { flex-direction: column; text-align: center; gap: 1.75rem; }
   .idle .art, .idle .artist, .idle .album, .idle .station { display: none; }
@@ -44,39 +50,66 @@
   .radioicon { display: none; width: 7.5rem; height: 7.5rem; }
   .idle .info { align-items: center; }
   .idle .sub { display: block; }
-  .sub { display: none; font-size: 1.5rem; color: #9fb8c6; }
-  .hint { display: none; position: fixed; left: 50%; bottom: 7rem; transform: translateX(-50%); padding: 1rem 2rem; border-radius: 999px; background: rgba(127,211,224,0.18); border: 1px solid #7fd3e0; font-size: 1.5rem; }
+  .sub { display: none; font-size: 1.5rem; color: var(--mut); }
+  .hint { display: none; position: fixed; left: 50%; bottom: 7rem; transform: translateX(-50%); padding: 1rem 2rem; border-radius: 999px; background: var(--hintbg); border: 1px solid var(--acc); font-size: 1.5rem; }
   .needclick .hint { display: block; }
   .right { display: flex; align-items: center; gap: 1.5rem; }
-  .pick { font: inherit; font-size: 1.125rem; font-weight: 600; color: #0b1b2b; background: #7fd3e0; border: 0; border-radius: 999px; padding: 0.75rem 1.5rem; min-height: 2.75rem; cursor: pointer; }
-  .pick:hover { background: #b6ecf3; }
-  .list { display: none; position: fixed; inset: 0; background: #0b1b2b; box-sizing: border-box; padding: 2.5rem 4rem; flex-direction: column; gap: 1.25rem; }
+  .pick { font: inherit; font-size: 1.125rem; font-weight: 600; color: var(--ontxt); background: var(--acc); border: 0; border-radius: 999px; padding: 0.75rem 1.5rem; min-height: 2.75rem; cursor: pointer; }
+  .pick:hover { background: var(--acch); }
+  .list { display: none; position: fixed; inset: 0; background: var(--bg); box-sizing: border-box; padding: 2.5rem 4rem; flex-direction: column; gap: 1.25rem; }
   .showlist .list { display: flex; }
   .showlist .hint { display: none; }
   .listhead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .listhead h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 2rem; }
-  .close { font: inherit; font-size: 1.125rem; color: #e8f1f5; background: transparent; border: 1px solid #7fd3e0; border-radius: 999px; padding: 0.6rem 1.4rem; min-height: 2.75rem; cursor: pointer; }
+  .close { font: inherit; font-size: 1.125rem; color: var(--txt); background: transparent; border: 1px solid var(--acc); border-radius: 999px; padding: 0.6rem 1.4rem; min-height: 2.75rem; cursor: pointer; }
   .panes { flex: 1; min-height: 0; display: flex; gap: 1.5rem; }
   .genres { width: 15rem; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }
-  .genres button { font: inherit; font-size: 1.125rem; text-align: left; color: #c3d5de; background: transparent; border: 1px solid transparent; border-radius: 0.75rem; padding: 0.7rem 1rem; min-height: 2.75rem; cursor: pointer; display: flex; justify-content: space-between; gap: 0.5rem; }
-  .genres button span { color: #9fb8c6; }
-  .genres button.on { color: #0b1b2b; background: #7fd3e0; font-weight: 600; }
-  .genres button.on span { color: #0b1b2b; }
+  .genres button { font: inherit; font-size: 1.125rem; text-align: left; color: var(--sub); background: transparent; border: 1px solid transparent; border-radius: 0.75rem; padding: 0.7rem 1rem; min-height: 2.75rem; cursor: pointer; display: flex; justify-content: space-between; gap: 0.5rem; }
+  .genres button span { color: var(--mut); }
+  .genres button.on { color: var(--ontxt); background: var(--acc); font-weight: 600; }
+  .genres button.on span { color: var(--ontxt); }
   .grid { flex: 1; min-width: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-content: start; }
-  .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: #e8f1f5; background: #10283d; border: 1px solid #1d4a6b; border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .grid button:hover, .grid button.cur { border-color: #7fd3e0; background: #153650; }
-  .listnote { font-size: 1.125rem; color: #9fb8c6; }
+  .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid button:hover, .grid button.cur { border-color: var(--acc); background: var(--btnh); }
+  .listnote { font-size: 1.125rem; color: var(--mut); }
+
+  /* ---------- themes: &theme=harbour | sunset | daylight | tropical | amber | glow ---------- */
+  body { --bg:#0b1b2b; --txt:#e8f1f5; --mut:#9fb8c6; --sub:#c3d5de; --w1:#10283d; --w2:#132f47; --art:#1d4a6b; --c1:#e0875a; --c2:#2c7a8f; --acc:#7fd3e0; --acch:#b6ecf3; --ontxt:#0b1b2b; --btn:#10283d; --btnh:#153650; --line:#1d4a6b; --hintbg:rgba(127,211,224,0.18); --logo-m:#a98bff; --logo-stem:#ff6fa3; }
+  body.t-sunset { --bg:#2a1638; --txt:#fff1e6; --mut:#d9b8c6; --sub:#f0d3dc; --w1:#4a2147; --w2:#6b2d4f; --art:#5a2a5c; --c1:#ffb36b; --c2:#c9506f; --acc:#ffb36b; --acch:#ffd3a3; --ontxt:#2a1638; --btn:#3d1f4a; --btnh:#522a5e; --line:#6b2d4f; --hintbg:rgba(255,179,107,0.18); }
+  body.t-daylight { --bg:#dff1fb; --txt:#0e2a3d; --mut:#46677c; --sub:#24465c; --w1:#b6dff2; --w2:#8ccbe8; --art:#9fd3ea; --c1:#ffd36b; --c2:#1f8fbf; --acc:#0b6f96; --acch:#09587a; --ontxt:#ffffff; --btn:#c8e8f6; --btnh:#b3def2; --line:#8ccbe8; --hintbg:rgba(11,111,150,0.12); --logo-m:#5b3fd6; --logo-stem:#d93a76; }
+  body.t-tropical { --bg:#063a3f; --txt:#eafaf7; --mut:#a7d6cf; --sub:#cdeee8; --w1:#0b5a5e; --w2:#0f7470; --art:#0f6b6c; --c1:#ff8a6b; --c2:#2fc4b2; --acc:#ff9a7d; --acch:#ffc2b0; --ontxt:#063a3f; --btn:#0a4c52; --btnh:#0f5f64; --line:#0f7470; --hintbg:rgba(255,154,125,0.18); }
+  body.t-amber { --bg:#120d08; --txt:#ffb347; --mut:#c98a3a; --sub:#ffc670; --w1:#2a1b0c; --w2:#3a2410; --art:#3a2410; --c1:#ffaa3c; --c2:#7a4a18; --acc:#ffaa3c; --acch:#ffd08a; --ontxt:#120d08; --btn:#1f160c; --btnh:#2e2010; --line:#4a3218; --hintbg:rgba(255,170,60,0.15); --logo-m:#f7923a; --logo-stem:#f5e6d3; }
+  body.t-amber .brandname { color: var(--acc); }
+  body.t-amber h1, body.t-amber .artist, body.t-amber .station, body.t-amber .listhead h2 { font-family: VT323, monospace; font-weight: 400; text-transform: uppercase; letter-spacing: 0.03em; }
+  body.t-amber h1 { font-size: 4.25rem; line-height: 0.95; text-shadow: 0 0 0.75rem rgba(255,170,60,0.5); }
+  body.t-amber .artist { font-size: 2.25rem; }
+  body.t-glow { --bg:#1a1424; --txt:#ffffff; --mut:rgba(255,255,255,0.75); --sub:rgba(255,255,255,0.88); --w1:rgba(255,255,255,0.07); --w2:rgba(255,255,255,0.11); --art:#3a2a50; --c1:#d2557a; --c2:#3d6fd6; --acc:#ffffff; --acch:#e6e6e6; --ontxt:#1a1424; --btn:rgba(255,255,255,0.10); --btnh:rgba(255,255,255,0.2); --line:rgba(255,255,255,0.25); --hintbg:rgba(255,255,255,0.15); }
+  /* glow: the album cover, blurred, fills the screen behind everything */
+  #glow { display: none; position: fixed; inset: -10vh -10vw; background: var(--bg); }
+  #glow img { width: 100%; height: 100%; object-fit: cover; filter: blur(60px) saturate(1.3); opacity: 0; transition: opacity 1.2s; }
+  #glow img.on { opacity: 0.9; }
+  #glow::after { content: ""; position: absolute; inset: 0; background: rgba(10,8,20,0.38); }
+  body.t-glow #glow { display: block; }
+  body.t-glow .list { background: rgba(16,12,26,0.94); }
 </style>
 </head>
 <body>
+<div id="glow" aria-hidden="true"><img id="glowimg" alt=""></div>
 <canvas id="waves" aria-hidden="true"></canvas>
 <div class="screen" id="screen">
   <div class="top">
     <div class="onair"><span class="dot"></span><span>On air</span></div>
-    <span class="muted" id="boat">Mariner Radio</span>
+    <div class="brandrow">
+      <span class="muted" id="boat"></span>
+      <svg class="logo-m" viewBox="119.66 51.43 55 41.7" aria-hidden="true">
+        <path class="lm-main" d="M 152.11219,52.431644 V 62.936262 L 142.23285,52.547229 H 131.46792 V 63.31216 l 10.27543,0.01987 v 28.797781 h 10.76494 v -28.776916 -0.04073 h -0.0387 l -0.10929,-0.115254 10.02738,0.01954 v 28.913364 h 10.76492 v -28.892499 -0.04073 h -0.0388 L 162.87712,52.431644 Z"></path>
+        <path class="lm-stem" d="m 120.66192,92.129815 h 10.76494 V 63.31216 h -10.76494 z"></path>
+      </svg>
+      <span class="brandname">Mariner Radio</span>
+    </div>
   </div>
   <div class="now">
-    <svg class="radioicon" role="img" aria-label="Radio" viewBox="0 0 24 24" fill="none" stroke="#7fd3e0" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+    <svg class="radioicon" role="img" aria-label="Radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color: var(--acc)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="8" width="18" height="12" rx="2"></rect><path d="M7 8 L17 3"></path><circle cx="15.5" cy="14" r="2.8"></circle><path d="M6.5 12h4M6.5 15h4M6.5 18h4"></path>
     </svg>
     <div class="art"><div class="c1"></div><div class="c2"></div><img id="art" alt=""></div>
@@ -117,10 +150,14 @@
   var STREAM = q.get("stream") || "";
   var N = q.get("n"), OF = q.get("of");
   var $ = function (id) { return document.getElementById(id); };
+  var THEMES = ["harbour", "sunset", "daylight", "tropical", "amber", "glow"];
+  var THEME = THEMES.indexOf(q.get("theme")) !== -1 ? q.get("theme") : "harbour";
+  var TMODE = q.get("tmode") || "";   // "shuffle": every station change picks a new theme; "auto": the radio follows the sun
+  if (THEME !== "harbour") document.body.classList.add("t-" + THEME);
   var screenEl = $("screen");
 
   $("station").textContent = STATION;
-  if (q.get("boat")) $("boat").textContent = q.get("boat") + " · Mariner Radio";
+  if (q.get("boat")) $("boat").textContent = q.get("boat") + " ·";
   if (N && OF) $("count").textContent = "Station " + N + " of " + OF;
   showIdle();
 
@@ -144,7 +181,7 @@
     $("title").textContent = title;
     $("artist").textContent = artist;
     $("album").textContent = "";
-    $("art").classList.remove("on");
+    $("art").classList.remove("on"); $("glowimg").classList.remove("on");
     findArt(artist, title);
   }
 
@@ -190,8 +227,10 @@
       if (r.collectionName) $("album").textContent = r.collectionName;
       if (r.artworkUrl100) {
         var img = $("art");
+        var big = r.artworkUrl100.replace("100x100bb", "600x600bb"), gi = $("glowimg");
         img.onload = function () { if (seq === artSeq) img.classList.add("on"); };
-        img.src = r.artworkUrl100.replace("100x100bb", "600x600bb");
+        img.src = big;
+        if (THEME === "glow") { gi.classList.remove("on"); gi.onload = function () { if (seq === artSeq) gi.classList.add("on"); }; gi.src = big; }
       }
     };
     s.src = "https://itunes.apple.com/search?entity=song&limit=1&callback=" + cb + "&term=" + encodeURIComponent(term);
@@ -267,13 +306,14 @@
     }
     g.lineTo(w, hgt); g.closePath(); g.fillStyle = color; g.fill();
   }
+  var css = getComputedStyle(document.body), W1 = css.getPropertyValue("--w1").trim(), W2 = css.getPropertyValue("--w2").trim();
   function frame(ms) {
     var t = ms / 1000, lv = levels(t);
     for (var i = 0; i < 3; i++) smooth[i] += (lv[i] - smooth[i]) * 0.15;
     var hgt = cv.height;
     g.clearRect(0, 0, cv.width, hgt);
-    wave(hgt * (0.62 - smooth[0] * 0.35), hgt * (0.06 + smooth[0] * 0.22), 9, 0.9, t, "#10283d", 0);
-    wave(hgt * (0.8 - smooth[1] * 0.25), hgt * (0.04 + smooth[1] * 0.16), 12, 1.4, t, "#132f47", 2);
+    wave(hgt * (0.62 - smooth[0] * 0.35), hgt * (0.06 + smooth[0] * 0.22), 9, 0.9, t, W1, 0);
+    wave(hgt * (0.8 - smooth[1] * 0.25), hgt * (0.04 + smooth[1] * 0.16), 12, 1.4, t, W2, 2);
     var lvl = [smooth[0], smooth[1], smooth[2], smooth[1] * 0.8 + smooth[2] * 0.2, smooth[0] * 0.6 + smooth[2] * 0.4];
     for (i = 0; i < bars.length; i++) bars[i].style.transform = "scaleY(" + Math.max(0.15, Math.min(1, lvl[i] * 1.6 + 0.1 * Math.sin(t * (5 + i)))) + ")";
     requestAnimationFrame(frame);
@@ -363,6 +403,10 @@
   function tune(name, url) {
     var nq = new URLSearchParams();
     nq.set("name", name); nq.set("stream", url);
+    var th = THEME;
+    if (TMODE === "shuffle") { var others = THEMES.filter(function (t) { return t !== THEME; }); th = others[Math.floor(Math.random() * others.length)]; }
+    nq.set("theme", th);
+    if (TMODE) nq.set("tmode", TMODE);
     if (q.get("boat")) nq.set("boat", q.get("boat"));
     location.href = location.pathname + "?" + nq.toString();
   }
