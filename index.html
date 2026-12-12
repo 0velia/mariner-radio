@@ -72,9 +72,12 @@
   .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grid button:hover, .grid button.cur { border-color: var(--acc); background: var(--btnh); }
   .listnote { font-size: 1.125rem; color: var(--mut); }
-  .gear { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; color: var(--txt); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; padding: 0; }
-  .gear:hover { border-color: var(--acc); color: var(--acc); }
-  .gear svg { width: 1.4rem; height: 1.4rem; }
+  .vol { display: flex; align-items: center; gap: 0.5rem; }
+  .vol input[type=range] { width: 7rem; accent-color: var(--acc); cursor: pointer; }
+  .gear, .mute { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; color: var(--txt); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; padding: 0; }
+  .gear:hover, .mute:hover { border-color: var(--acc); color: var(--acc); }
+  .gear svg, .mute svg { width: 1.4rem; height: 1.4rem; }
+  .mute.on { color: var(--ontxt); background: var(--acc); border-color: var(--acc); }
   .settings { display: none; position: fixed; inset: 0; background: var(--bg); box-sizing: border-box; padding: 2.5rem 4rem; flex-direction: column; gap: 1.25rem; }
   .showsettings .settings { display: flex; }
   .showsettings .hint { display: none; }
@@ -152,6 +155,18 @@
     <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="right">
       <span class="muted" id="count"></span>
+      <div class="vol">
+        <button class="mute" id="mute" type="button" aria-label="Mute" title="Mute (only for you)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5z"></path>
+            <path id="waveA" d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            <path id="waveB" d="M18.5 5.5a9 9 0 0 1 0 13"></path>
+            <path id="xA" d="M16 9l6 6" style="display:none"></path>
+            <path id="xB" d="M22 9l-6 6" style="display:none"></path>
+          </svg>
+        </button>
+        <input type="range" id="volume" min="0" max="100" value="80" aria-label="Volume (only for you)" title="Volume (only for you)">
+      </div>
       <button class="pick" id="pick" type="button">Stations</button>
       <button class="gear" id="gear" type="button" aria-label="Settings" title="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -282,7 +297,7 @@
   }
 
   // ---------- audio ----------
-  var audio = $("audio"), ctx = null, analyser = null, freq = null, live = false, triedPlain = false;
+  var audio = $("audio"), gain = null, ctx = null, analyser = null, freq = null, live = false, triedPlain = false;
   function start(withCors) {
     if (!STREAM) return;
     if (withCors) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
@@ -303,7 +318,9 @@
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       var src = ctx.createMediaElementSource(audio);
       analyser = ctx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.8;
-      src.connect(analyser); analyser.connect(ctx.destination);
+      gain = ctx.createGain();
+      src.connect(analyser); analyser.connect(gain); gain.connect(ctx.destination);
+      applyVolume();
       freq = new Uint8Array(analyser.frequencyBinCount);
       live = true;
       if (ctx.state === "suspended") ctx.resume();
@@ -314,6 +331,25 @@
     if (ctx && ctx.state === "suspended") ctx.resume();
     if (audio.paused) audio.play().catch(function () {});
   });
+
+  // ---------- volume and mute: only for this listener (each viewer runs their own copy of the page) ----------
+  var vol = 0.8, muted = false;
+  try { var sv = localStorage.getItem("mrVolume"); if (sv !== null) vol = Math.max(0, Math.min(1, parseFloat(sv))); muted = localStorage.getItem("mrMuted") === "1"; } catch (e) {}
+  function applyVolume() {
+    var v = muted ? 0 : vol;
+    if (gain) { gain.gain.value = v; audio.volume = 1; } else audio.volume = v;
+    $("volume").value = Math.round(vol * 100);
+    $("mute").className = muted ? "mute on" : "mute";
+    $("mute").setAttribute("aria-label", muted ? "Unmute" : "Mute");
+    var quiet = muted || vol === 0;
+    $("waveA").style.display = $("waveB").style.display = quiet ? "none" : "";
+    $("xA").style.display = $("xB").style.display = quiet ? "" : "none";
+    try { localStorage.setItem("mrVolume", String(vol)); localStorage.setItem("mrMuted", muted ? "1" : "0"); } catch (e) {}
+  }
+  $("mute").addEventListener("click", function (e) { e.stopPropagation(); muted = !muted; applyVolume(); });
+  $("volume").addEventListener("input", function (e) { vol = $("volume").value / 100; if (vol > 0) muted = false; applyVolume(); });
+  $("volume").addEventListener("click", function (e) { e.stopPropagation(); });
+  applyVolume();
 
   // ---------- levels: from the music, or a music-like rhythm ----------
   var silentFor = 0;
