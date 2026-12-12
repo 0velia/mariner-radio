@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mariner Radio</title>
+<!-- Mariner Radio: the screen page for a Second Life boat radio (media on a prim).
+     The radio script opens it as  ?name=<station>&stream=<stream url>&n=<number>&of=<count>&boat=<boat name>
+     Song info comes from the Radiolise metadata service, album art from the iTunes search.
+     The waves follow the music when the station allows it (CORS), otherwise they move on their own. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* everything scales with the screen: 1rem = 16px on a 1024 px wide screen */
+  html { font-size: 1.5625vw; }
+  @media (min-aspect-ratio: 16/9) { html { font-size: 2.7778vh; } }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1b2b; }
+  body { color: #e8f1f5; font-family: Inter, system-ui, sans-serif; cursor: default; user-select: none; }
+  #waves { position: fixed; left: 0; bottom: 0; width: 100vw; height: 30vh; display: block; }
+  .screen { position: relative; height: 100vh; box-sizing: border-box; padding: 3.5rem 4rem; display: flex; flex-direction: column; justify-content: space-between; }
+  .top, .bottom { display: flex; align-items: center; justify-content: space-between; }
+  .bottom { align-items: flex-end; }
+  .onair { display: flex; align-items: center; gap: 0.75rem; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9fb8c6; }
+  .dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: #7fd3e0; animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  .muted { font-size: 1.125rem; color: #9fb8c6; }
+  .now { display: flex; gap: 3rem; align-items: center; }
+  .art { width: 17.5rem; height: 17.5rem; flex: none; border-radius: 1rem; background: #1d4a6b; position: relative; overflow: hidden; box-shadow: 0 1.25rem 3rem rgba(0,0,0,0.45); }
+  .art .c1 { position: absolute; width: 12.5rem; height: 12.5rem; border-radius: 50%; background: #e0875a; left: 7.5rem; top: -2.5rem; }
+  .art .c2 { position: absolute; width: 10rem; height: 10rem; border-radius: 50%; background: #2c7a8f; left: -1.9rem; top: 8.75rem; }
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.8s; }
+  .art img.on { opacity: 1; }
+  .info { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
+  .station { font-size: 1.25rem; font-weight: 500; color: #7fd3e0; }
+  h1 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 3.5rem; line-height: 1.05; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .artist { font-size: 1.75rem; color: #c3d5de; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .album { font-size: 1.125rem; color: #9fb8c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .eq { display: flex; align-items: flex-end; gap: 0.3125rem; height: 2rem; }
+  .eq i { width: 0.375rem; height: 100%; border-radius: 0.1875rem; background: #7fd3e0; transform-origin: 50% 100%; transform: scaleY(0.3); }
+  /* station only: no song info from this station */
+  .idle .now { flex-direction: column; text-align: center; gap: 1.75rem; }
+  .idle .art, .idle .artist, .idle .album, .idle .station { display: none; }
+  .idle .radioicon { display: block; }
+  .radioicon { display: none; width: 7.5rem; height: 7.5rem; }
+  .idle .info { align-items: center; }
+  .idle .sub { display: block; }
+  .sub { display: none; font-size: 1.5rem; color: #9fb8c6; }
+  .hint { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 1rem 2rem; border-radius: 999px; background: rgba(127,211,224,0.18); border: 1px solid #7fd3e0; font-size: 1.5rem; }
+  .needclick .hint { display: block; }
+</style>
+</head>
+<body>
+<canvas id="waves" aria-hidden="true"></canvas>
+<div class="screen" id="screen">
+  <div class="top">
+    <div class="onair"><span class="dot"></span><span>On air</span></div>
+    <span class="muted" id="boat">Mariner Radio</span>
+  </div>
+  <div class="now">
+    <svg class="radioicon" role="img" aria-label="Radio" viewBox="0 0 24 24" fill="none" stroke="#7fd3e0" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="8" width="18" height="12" rx="2"></rect><path d="M7 8 L17 3"></path><circle cx="15.5" cy="14" r="2.8"></circle><path d="M6.5 12h4M6.5 15h4M6.5 18h4"></path>
+    </svg>
+    <div class="art"><div class="c1"></div><div class="c2"></div><img id="art" alt=""></div>
+    <div class="info">
+      <span class="station" id="station"></span>
+      <h1 id="title"></h1>
+      <span class="artist" id="artist"></span>
+      <span class="album" id="album"></span>
+      <span class="sub">Live radio</span>
+    </div>
+  </div>
+  <div class="bottom">
+    <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <span class="muted" id="count"></span>
+  </div>
+</div>
+<div class="hint">Click to play</div>
+<audio id="audio" preload="none"></audio>
+<script>
+(function () {
+  "use strict";
+  var q = new URLSearchParams(location.search);
+  var STATION = q.get("name") || "Mariner Radio";
+  var STREAM = q.get("stream") || "";
+  var N = q.get("n"), OF = q.get("of");
+  var $ = function (id) { return document.getElementById(id); };
+  var screenEl = $("screen");
+
+  $("station").textContent = STATION;
+  if (q.get("boat")) $("boat").textContent = q.get("boat") + " · Mariner Radio";
+  if (N && OF) $("count").textContent = "Station " + N + " of " + OF;
+  showIdle();
+
+  // ---------- song info ----------
+  var lastTitle = null;
+  function showIdle() {
+    document.body.classList.add("idle");
+    $("title").textContent = STATION;
+    $("artist").textContent = ""; $("album").textContent = "";
+    $("art").classList.remove("on");
+  }
+  function showSong(raw) {
+    raw = (raw || "").trim();
+    if (raw === lastTitle) return;
+    lastTitle = raw;
+    if (!raw) { showIdle(); return; }
+    // streams usually send "Artist - Title"
+    var artist = "", title = raw, cut = raw.indexOf(" - ");
+    if (cut > 0) { artist = raw.slice(0, cut).trim(); title = raw.slice(cut + 3).trim(); }
+    document.body.classList.remove("idle");
+    $("title").textContent = title;
+    $("artist").textContent = artist;
+    $("album").textContent = "";
+    $("art").classList.remove("on");
+    findArt(artist, title);
+  }
+
+  // Radiolise: subscribe to the stream's title over a WebSocket (reconnects on its own)
+  var wsDelay = 2000, polling = null;
+  function connect() {
+    if (!STREAM || !window.WebSocket) return startPolling();
+    var ws, opened = false;
+    try { ws = new WebSocket("wss://backend.radiolise.com/api/data-service"); } catch (e) { return startPolling(); }
+    ws.onopen = function () { opened = true; wsDelay = 2000; ws.send(JSON.stringify({ action: "subscribe", data: { url: STREAM } })); };
+    ws.onmessage = function (ev) {
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m && m.action === "setTitle") showSong(m.data && m.data.title);
+    };
+    ws.onclose = function () {
+      if (!opened) return startPolling();
+      setTimeout(connect, wsDelay); wsDelay = Math.min(wsDelay * 2, 60000);
+    };
+  }
+  // fallback: ask now and then over plain HTTPS
+  function startPolling() {
+    if (polling || !STREAM) return;
+    var ask = function () {
+      fetch("https://backend.radiolise.com/api/v1/metadata", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: STREAM }) })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) showSong(d.title); })
+        .catch(function () {});
+    };
+    ask(); polling = setInterval(ask, 20000);
+  }
+
+  // album art from the iTunes search (JSONP, so no CORS needed)
+  var artSeq = 0;
+  function findArt(artist, title) {
+    var seq = ++artSeq;
+    var term = (artist + " " + title).replace(/\(.*?\)|\[.*?\]/g, " ").trim();
+    if (!term) return;
+    var cb = "mrArt" + seq, s = document.createElement("script");
+    window[cb] = function (d) {
+      delete window[cb]; s.remove();
+      if (seq !== artSeq || !d || !d.results || !d.results.length) return;
+      var r = d.results[0];
+      if (r.collectionName) $("album").textContent = r.collectionName;
+      if (r.artworkUrl100) {
+        var img = $("art");
+        img.onload = function () { if (seq === artSeq) img.classList.add("on"); };
+        img.src = r.artworkUrl100.replace("100x100bb", "600x600bb");
+      }
+    };
+    s.src = "https://itunes.apple.com/search?entity=song&limit=1&callback=" + cb + "&term=" + encodeURIComponent(term);
+    s.onerror = function () { delete window[cb]; s.remove(); };
+    document.head.appendChild(s);
+  }
+
+  // ---------- audio ----------
+  var audio = $("audio"), ctx = null, analyser = null, freq = null, live = false, triedPlain = false;
+  function start(withCors) {
+    if (!STREAM) return;
+    if (withCors) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
+    audio.src = STREAM;
+    var p = audio.play();
+    if (p && p.catch) p.catch(function (e) {
+      if (e && e.name === "NotAllowedError") { document.body.classList.add("needclick"); return; }
+    });
+  }
+  audio.addEventListener("error", function () {
+    // the station doesn't allow reading its audio (no CORS): play it plainly, waves move on their own
+    if (!triedPlain) { triedPlain = true; live = false; start(false); }
+  });
+  audio.addEventListener("playing", function () {
+    document.body.classList.remove("needclick");
+    if (triedPlain || analyser) return;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var src = ctx.createMediaElementSource(audio);
+      analyser = ctx.createAnalyser(); analyser.fftSize = 256; analyser.smoothingTimeConstant = 0.8;
+      src.connect(analyser); analyser.connect(ctx.destination);
+      freq = new Uint8Array(analyser.frequencyBinCount);
+      live = true;
+      if (ctx.state === "suspended") ctx.resume();
+    } catch (e) { live = false; }
+  });
+  document.addEventListener("click", function () {
+    if (ctx && ctx.state === "suspended") ctx.resume();
+    if (audio.paused) audio.play().catch(function () {});
+  });
+
+  // ---------- levels: from the music, or a music-like rhythm ----------
+  var silentFor = 0;
+  function levels(t) {
+    if (live && analyser) {
+      analyser.getByteFrequencyData(freq);
+      var b = 0, m = 0, h = 0;
+      for (var i = 1; i < 8; i++) b += freq[i];
+      for (i = 8; i < 32; i++) m += freq[i];
+      for (i = 32; i < 80; i++) h += freq[i];
+      b /= 7 * 255; m /= 24 * 255; h /= 48 * 255;
+      if (b + m + h < 0.01 && !audio.paused) { if (++silentFor > 240) live = false; } else silentFor = 0;  // reads silence: fall back
+      return [b, m, h];
+    }
+    var beat = Math.pow(Math.max(0, Math.sin(t * 7.8)), 6);
+    return [0.35 + 0.35 * beat + 0.1 * Math.sin(t * 1.3),
+            0.35 + 0.2 * Math.sin(t * 2.9 + 1) + 0.15 * Math.sin(t * 5.3),
+            0.3 + 0.2 * Math.sin(t * 4.1 + 2) + 0.15 * Math.sin(t * 9.7)];
+  }
+
+  // ---------- waves and level meter ----------
+  var cv = $("waves"), g = cv.getContext("2d"), bars = $("eq").children;
+  var smooth = [0.3, 0.3, 0.3];
+  function resize() { cv.width = cv.clientWidth * (window.devicePixelRatio || 1); cv.height = cv.clientHeight * (window.devicePixelRatio || 1); }
+  window.addEventListener("resize", resize); resize();
+  function wave(base, amp, len, speed, t, color, phase) {
+    var w = cv.width, hgt = cv.height;
+    g.beginPath(); g.moveTo(0, hgt);
+    for (var x = 0; x <= w; x += 8) {
+      var u = x / w;
+      var y = base - amp * (Math.sin(u * len + t * speed + phase) * 0.6 + Math.sin(u * len * 2.3 - t * speed * 0.7) * 0.4);
+      g.lineTo(x, y);
+    }
+    g.lineTo(w, hgt); g.closePath(); g.fillStyle = color; g.fill();
+  }
+  function frame(ms) {
+    var t = ms / 1000, lv = levels(t);
+    for (var i = 0; i < 3; i++) smooth[i] += (lv[i] - smooth[i]) * 0.15;
+    var hgt = cv.height;
+    g.clearRect(0, 0, cv.width, hgt);
+    wave(hgt * (0.62 - smooth[0] * 0.35), hgt * (0.06 + smooth[0] * 0.22), 9, 0.9, t, "#10283d", 0);
+    wave(hgt * (0.8 - smooth[1] * 0.25), hgt * (0.04 + smooth[1] * 0.16), 12, 1.4, t, "#132f47", 2);
+    var lvl = [smooth[0], smooth[1], smooth[2], smooth[1] * 0.8 + smooth[2] * 0.2, smooth[0] * 0.6 + smooth[2] * 0.4];
+    for (i = 0; i < bars.length; i++) bars[i].style.transform = "scaleY(" + Math.max(0.15, Math.min(1, lvl[i] * 1.6 + 0.1 * Math.sin(t * (5 + i)))) + ")";
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ?demo=Artist - Title shows a song without a stream (to preview the screen)
+  if (q.get("demo")) showSong(q.get("demo"));
+  connect();
+  start(true);
+})();
+</script>
+</body>
+</html>
