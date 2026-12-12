@@ -72,6 +72,19 @@
   .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grid button:hover, .grid button.cur { border-color: var(--acc); background: var(--btnh); }
   .listnote { font-size: 1.125rem; color: var(--mut); }
+  .gear { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; color: var(--txt); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; padding: 0; }
+  .gear:hover { border-color: var(--acc); color: var(--acc); }
+  .gear svg { width: 1.4rem; height: 1.4rem; }
+  .settings { display: none; position: fixed; inset: 0; background: var(--bg); box-sizing: border-box; padding: 2.5rem 4rem; flex-direction: column; gap: 1.25rem; }
+  .showsettings .settings { display: flex; }
+  .showsettings .hint { display: none; }
+  body.t-glow .settings { background: rgba(16,12,26,0.94); }
+  .settings h3 { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mut); }
+  .themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+  .themes button, .toggle { font: inherit; font-size: 1.125rem; text-align: left; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.8rem 1rem; min-height: 3.25rem; cursor: pointer; display: flex; align-items: center; gap: 0.75rem; }
+  .themes button:hover, .themes button.cur, .toggle:hover, .toggle.on { border-color: var(--acc); background: var(--btnh); }
+  .chip { width: 1.75rem; height: 1.75rem; flex: none; border-radius: 0.4rem; border: 1px solid rgba(255,255,255,0.25); }
+  .tick { margin-left: auto; color: var(--acc); font-weight: 700; }
 
   /* ---------- themes: &theme=harbour | sunset | daylight | tropical | amber | glow ---------- */
   body { --bg:#0b1b2b; --txt:#e8f1f5; --mut:#9fb8c6; --sub:#c3d5de; --w1:#10283d; --w2:#132f47; --art:#1d4a6b; --c1:#e0875a; --c2:#2c7a8f; --acc:#7fd3e0; --acch:#b6ecf3; --ontxt:#0b1b2b; --btn:#10283d; --btnh:#153650; --line:#1d4a6b; --hintbg:rgba(127,211,224,0.18); --logo-m:#a98bff; --logo-stem:#ff6fa3; }
@@ -126,6 +139,12 @@
     <div class="right">
       <span class="muted" id="count"></span>
       <button class="pick" id="pick" type="button">Stations</button>
+      <button class="gear" id="gear" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
     </div>
   </div>
 </div>
@@ -139,6 +158,16 @@
     <div class="genres" id="genres"></div>
     <div class="grid" id="grid"></div>
   </div>
+</div>
+<div class="settings" id="settings">
+  <div class="listhead">
+    <h2>Settings</h2>
+    <button class="close" id="sclose" type="button">Close</button>
+  </div>
+  <h3>Theme</h3>
+  <div class="themes" id="themes"></div>
+  <button class="toggle" id="shuffle" type="button"><span>Shuffle: a new theme with every station change</span><span class="tick" id="shtick"></span></button>
+  <div class="listnote" id="autonote"></div>
 </div>
 <div class="hint">Click to play</div>
 <audio id="audio" preload="none"></audio>
@@ -400,6 +429,38 @@
       grid.appendChild(b);
     });
   }
+  // ---------- settings (gear): theme for now, room for more later ----------
+  var THEME_INFO = { harbour: ["Harbour night", "#0b1b2b", "#7fd3e0"], sunset: ["Sunset", "#2a1638", "#ffb36b"], daylight: ["Daylight", "#dff1fb", "#0b6f96"],
+    tropical: ["Tropical", "#063a3f", "#ff9a7d"], amber: ["Amber dash", "#120d08", "#ffaa3c"], glow: ["Album glow", "#3a2a50", "#d2557a"] };
+  function openSettings() { closeList(); document.body.classList.add("showsettings"); drawSettings(); }
+  function closeSettings() { document.body.classList.remove("showsettings"); }
+  $("gear").addEventListener("click", function (e) { e.stopPropagation(); openSettings(); });
+  $("sclose").addEventListener("click", function (e) { e.stopPropagation(); closeSettings(); });
+  function drawSettings() {
+    var box = $("themes"); box.textContent = "";
+    THEMES.forEach(function (t) {
+      var b = document.createElement("button"), chip = document.createElement("span"), name = document.createElement("span");
+      b.type = "button"; if (t === THEME && TMODE !== "shuffle") b.className = "cur";
+      chip.className = "chip"; chip.style.background = "linear-gradient(135deg, " + THEME_INFO[t][1] + " 55%, " + THEME_INFO[t][2] + " 55%)";
+      name.textContent = THEME_INFO[t][0];
+      b.appendChild(chip); b.appendChild(name);
+      if (t === THEME) { var tk = document.createElement("span"); tk.className = "tick"; tk.textContent = "✓"; b.appendChild(tk); }
+      b.addEventListener("click", function (e) { e.stopPropagation(); reopen({ theme: t, tmode: "" }); });
+      box.appendChild(b);
+    });
+    $("shuffle").className = TMODE === "shuffle" ? "toggle on" : "toggle";
+    $("shtick").textContent = TMODE === "shuffle" ? "On" : "Off";
+    $("autonote").textContent = TMODE === "auto" ? "Auto is on: the radio picks Daylight, Sunset or Harbour night from the region's sun. Picking a theme here turns Auto off." : "";
+  }
+  $("shuffle").addEventListener("click", function (e) { e.stopPropagation(); reopen({ tmode: TMODE === "shuffle" ? "" : "shuffle" }); });
+  // reopens the page with changed settings: in Second Life the new address reaches everyone at the screen
+  function reopen(changes) {
+    var nq = new URLSearchParams(location.search);
+    Object.keys(changes).forEach(function (k) { if (changes[k]) nq.set(k, changes[k]); else nq.delete(k); });
+    nq.delete("demo");
+    location.href = location.pathname + "?" + nq.toString();
+  }
+
   function tune(name, url) {
     var nq = new URLSearchParams();
     nq.set("name", name); nq.set("stream", url);
