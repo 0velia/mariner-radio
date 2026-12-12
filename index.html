@@ -45,8 +45,27 @@
   .idle .info { align-items: center; }
   .idle .sub { display: block; }
   .sub { display: none; font-size: 1.5rem; color: #9fb8c6; }
-  .hint { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 1rem 2rem; border-radius: 999px; background: rgba(127,211,224,0.18); border: 1px solid #7fd3e0; font-size: 1.5rem; }
+  .hint { display: none; position: fixed; left: 50%; bottom: 7rem; transform: translateX(-50%); padding: 1rem 2rem; border-radius: 999px; background: rgba(127,211,224,0.18); border: 1px solid #7fd3e0; font-size: 1.5rem; }
   .needclick .hint { display: block; }
+  .right { display: flex; align-items: center; gap: 1.5rem; }
+  .pick { font: inherit; font-size: 1.125rem; font-weight: 600; color: #0b1b2b; background: #7fd3e0; border: 0; border-radius: 999px; padding: 0.75rem 1.5rem; min-height: 2.75rem; cursor: pointer; }
+  .pick:hover { background: #b6ecf3; }
+  .list { display: none; position: fixed; inset: 0; background: #0b1b2b; box-sizing: border-box; padding: 2.5rem 4rem; flex-direction: column; gap: 1.25rem; }
+  .showlist .list { display: flex; }
+  .showlist .hint { display: none; }
+  .listhead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .listhead h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 2rem; }
+  .close { font: inherit; font-size: 1.125rem; color: #e8f1f5; background: transparent; border: 1px solid #7fd3e0; border-radius: 999px; padding: 0.6rem 1.4rem; min-height: 2.75rem; cursor: pointer; }
+  .panes { flex: 1; min-height: 0; display: flex; gap: 1.5rem; }
+  .genres { width: 15rem; flex: none; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }
+  .genres button { font: inherit; font-size: 1.125rem; text-align: left; color: #c3d5de; background: transparent; border: 1px solid transparent; border-radius: 0.75rem; padding: 0.7rem 1rem; min-height: 2.75rem; cursor: pointer; display: flex; justify-content: space-between; gap: 0.5rem; }
+  .genres button span { color: #9fb8c6; }
+  .genres button.on { color: #0b1b2b; background: #7fd3e0; font-weight: 600; }
+  .genres button.on span { color: #0b1b2b; }
+  .grid { flex: 1; min-width: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; align-content: start; }
+  .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: #e8f1f5; background: #10283d; border: 1px solid #1d4a6b; border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grid button:hover, .grid button.cur { border-color: #7fd3e0; background: #153650; }
+  .listnote { font-size: 1.125rem; color: #9fb8c6; }
 </style>
 </head>
 <body>
@@ -71,7 +90,21 @@
   </div>
   <div class="bottom">
     <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <span class="muted" id="count"></span>
+    <div class="right">
+      <span class="muted" id="count"></span>
+      <button class="pick" id="pick" type="button">Stations</button>
+    </div>
+  </div>
+</div>
+<div class="list" id="list">
+  <div class="listhead">
+    <h2>1.FM stations</h2>
+    <button class="close" id="close" type="button">Close</button>
+  </div>
+  <div class="listnote" id="listnote">Loading the station list…</div>
+  <div class="panes">
+    <div class="genres" id="genres"></div>
+    <div class="grid" id="grid"></div>
   </div>
 </div>
 <div class="hint">Click to play</div>
@@ -194,7 +227,8 @@
       if (ctx.state === "suspended") ctx.resume();
     } catch (e) { live = false; }
   });
-  document.addEventListener("click", function () {
+  document.addEventListener("click", function (e) {
+    if (e.target.closest && e.target.closest("button")) return;
     if (ctx && ctx.state === "suspended") ctx.resume();
     if (audio.paused) audio.play().catch(function () {});
   });
@@ -246,8 +280,97 @@
   }
   requestAnimationFrame(frame);
 
+  // ---------- station list (1.FM channels from the Radio Browser directory) ----------
+  // Picking one opens this page again with that station: Second Life passes the new address on to
+  // every viewer of the screen, so the station changes for everyone aboard.
+  var MIRRORS = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"];
+  var listLoaded = false;
+  function openList() { document.body.classList.add("showlist"); if (!listLoaded) loadList(0); }
+  function closeList() { document.body.classList.remove("showlist"); }
+  $("pick").addEventListener("click", function (e) { e.stopPropagation(); openList(); });
+  $("close").addEventListener("click", function (e) { e.stopPropagation(); closeList(); });
+  function loadList(m) {
+    if (m >= MIRRORS.length) { $("listnote").textContent = "The station list couldn't be loaded right now. The radio's own stations still work from its menu."; return; }
+    fetch(MIRRORS[m] + "/json/stations/search?name=1.FM&hidebroken=true&order=name&limit=300")
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) { listLoaded = true; showList(rows); })
+      .catch(function () { loadList(m + 1); });
+  }
+  // genres like 1.fm's own: matched on the station's name and its directory tags
+  // matched in this order (a station goes to the first genre that fits), shown in display order below
+  var GENRES = [
+    ["Holiday", /christmas|xmas|holiday/],
+    ["Country", /country|bluegrass|americana|western/],
+    ["Jazz & Blues", /jazz|blues|swing|bebop/],
+    ["Classical", /classical|opera|symphon|baroque|piano|orchestra/],
+    ["Decades & Oldies", /50s|60s|70s|80s|90s|00s|oldies|retro|classic hits|disco/],
+    ["Rock", /rock|metal|alternative|indie|grunge|punk/],
+    ["Soul, R&B & Urban", /soul|funk|r&b|rnb|urban|hip ?hop|rap|reggae|motown/],
+    ["Dance & Electronic", /trance|house|techno|electro|dance|edm|club|dubstep|drum|bass|deep|progressive|chillstep|hardstyle/],
+    ["Chill & Lounge", /lounge|chill|ambient|spa|relax|smooth|bossa|cafe|downtempo|new age|meditation/],
+    ["Latin & World", /latin|salsa|world|tango|reggaeton|brazil|afro|bollywood|french|italian|greek/],
+    ["Pop & Hits", /pop|top ?40|hits|adult contemporary|\bac\b|chart/]
+  ];
+  var groups = {}, genreOrder = [], curGenre = null;
+  function genreOf(name, tags) {
+    var txt = (name + " " + tags).toLowerCase();
+    for (var i = 0; i < GENRES.length; i++) if (GENRES[i][1].test(txt)) return GENRES[i][0];
+    return "More stations";
+  }
+  function showList(rows) {
+    // one entry per channel: prefer a secure (https) stream, then the higher bitrate
+    var best = {};
+    rows.forEach(function (r) {
+      var name = String(r.name || "").replace(/\s*\(www\.1\.fm\)\s*/i, "").trim();
+      var url = r.url_resolved || r.url || "";
+      if (!/^1\.?\s*fm\b/i.test(name) || !/^https?:\/\//.test(url)) return;
+      var key = name.toLowerCase(), score = (url.indexOf("https:") === 0 ? 100000 : 0) + (r.bitrate || 0);
+      if (!best[key] || score > best[key].score) best[key] = { name: name, url: url, score: score, tags: String(r.tags || "") };
+    });
+    var list = Object.keys(best).map(function (k) { return best[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    if (!list.length) { $("listnote").textContent = "No 1.FM stations found in the directory right now."; return; }
+    groups = {};
+    list.forEach(function (st) { var g = genreOf(st.name, st.tags); (groups[g] = groups[g] || []).push(st); });
+    genreOrder = ["Dance & Electronic", "Chill & Lounge", "Pop & Hits", "Decades & Oldies", "Rock", "Jazz & Blues", "Soul, R&B & Urban", "Country", "Classical", "Latin & World", "Holiday", "More stations"].filter(function (g) { return groups[g]; });
+    $("listnote").textContent = list.length + " stations. Pick a genre, then a station: it plays for everyone aboard.";
+    // open on the genre that is playing now
+    curGenre = genreOrder[0];
+    genreOrder.forEach(function (g) { groups[g].forEach(function (st) { if (st.url === STREAM) curGenre = g; }); });
+    drawGenres(); drawChannels();
+  }
+  function drawGenres() {
+    var box = $("genres"); box.textContent = "";
+    genreOrder.forEach(function (g) {
+      var b = document.createElement("button");
+      b.type = "button"; if (g === curGenre) b.className = "on";
+      var t = document.createElement("b"); t.style.fontWeight = "inherit"; t.textContent = g;
+      var c = document.createElement("span"); c.textContent = groups[g].length;
+      b.appendChild(t); b.appendChild(c);
+      b.addEventListener("click", function (e) { e.stopPropagation(); curGenre = g; drawGenres(); drawChannels(); });
+      box.appendChild(b);
+    });
+  }
+  function drawChannels() {
+    var grid = $("grid"); grid.textContent = ""; grid.scrollTop = 0;
+    (groups[curGenre] || []).forEach(function (st) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = st.name.replace(/^1\.?\s*fm\s*[-:·]?\s*/i, "") || st.name; b.title = st.name;
+      if (st.url === STREAM) b.className = "cur";
+      b.addEventListener("click", function (e) { e.stopPropagation(); tune(st.name, st.url); });
+      grid.appendChild(b);
+    });
+  }
+  function tune(name, url) {
+    var nq = new URLSearchParams();
+    nq.set("name", name); nq.set("stream", url);
+    if (q.get("boat")) nq.set("boat", q.get("boat"));
+    location.href = location.pathname + "?" + nq.toString();
+  }
+
   // ?demo=Artist - Title shows a song without a stream (to preview the screen)
   if (q.get("demo")) showSong(q.get("demo"));
+  // no station yet (the radio has no stations of its own): open the station list right away
+  if (!STREAM && !q.get("demo")) { $("title").textContent = "Pick a station"; openList(); }
   connect();
   start(true);
 })();
