@@ -7,7 +7,8 @@
 <!-- Mariner Radio: the screen page for a Second Life boat radio (media on a prim).
      The radio script opens it as  ?name=<station>&stream=<stream url>&n=<number>&of=<count>&boat=<boat name>
      Song info comes from the Radiolise metadata service, album art from the iTunes search.
-     The waves follow the music when the station allows it (CORS), otherwise they move on their own. -->
+     The waves follow the music when the station allows it (CORS), otherwise they move on their own.
+     Top bar clock and weather: each viewer's own local time and area (GeoJS / ipapi.co location, Open-Meteo weather). -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=VT323&display=swap" rel="stylesheet">
 <style>
@@ -89,6 +90,17 @@
   .chip { width: 1.75rem; height: 1.75rem; flex: none; border-radius: 0.4rem; border: 1px solid rgba(255,255,255,0.25); }
   .tick { margin-left: auto; color: var(--acc); font-weight: 700; }
 
+  /* clock and weather in the top bar: each viewer's own local time and area */
+  .wx { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 0.9rem; font-size: 1.125rem; color: var(--sub); white-space: nowrap; min-width: 0; }
+  .wx .clk { font-weight: 600; color: var(--txt); font-variant-numeric: tabular-nums; }
+  .wx .sep { color: var(--mut); }
+  .wx svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--txt); }
+  .wx .wtemp { font-weight: 600; color: var(--txt); }
+  .wx .wplace { color: var(--mut); overflow: hidden; text-overflow: ellipsis; }
+  .onair2 { display: none; }
+  .wx .wpart { display: none; align-items: center; gap: 0.5rem; }
+  .wx.ready .wpart { display: inline-flex; }
+
   /* ---------- themes: &theme=harbour | sunset | daylight | tropical | amber | glow ---------- */
   body { --bg:#0b1b2b; --txt:#e8f1f5; --mut:#9fb8c6; --sub:#c3d5de; --w1:#10283d; --w2:#132f47; --art:#1d4a6b; --c1:#e0875a; --c2:#2c7a8f; --acc:#7fd3e0; --acch:#b6ecf3; --ontxt:#0b1b2b; --btn:#10283d; --btnh:#153650; --line:#1d4a6b; --hintbg:rgba(127,211,224,0.18); --logo-m:#a98bff; --logo-stem:#ff6fa3; }
   body.t-sunset { --bg:#2a1638; --txt:#fff1e6; --mut:#d9b8c6; --sub:#f0d3dc; --w1:#4a2147; --w2:#6b2d4f; --art:#5a2a5c; --c1:#ffb36b; --c2:#c9506f; --acc:#ffb36b; --acch:#ffd3a3; --ontxt:#2a1638; --btn:#3d1f4a; --btnh:#522a5e; --line:#6b2d4f; --hintbg:rgba(255,179,107,0.18); }
@@ -115,6 +127,9 @@
     .art { width: 26rem; height: 26rem; align-self: center; }
     .info { width: 100%; }
     .top { flex-wrap: wrap; gap: 0.75rem; }
+    .wx { justify-content: flex-start; }
+    .top .onair { display: none; }
+    .onair2 { display: flex; }
     .grid { grid-template-columns: minmax(0, 1fr); }
     .panes { flex-direction: column; }
     .genres { width: auto; flex-direction: row; flex-wrap: wrap; overflow: visible; }
@@ -129,6 +144,7 @@
 <div class="screen" id="screen">
   <div class="top">
     <div class="onair"><span class="dot"></span><span>On air</span></div>
+    <div class="wx" id="wx"><span class="clk" id="clk">--:--</span><span class="wpart"><span class="sep">·</span><span id="wicon"></span><span class="wtemp" id="wtemp"></span><span class="wplace" id="wplace"></span></span></div>
     <div class="brandrow">
       <span class="muted" id="boat"></span>
       <svg class="logo-m" viewBox="119.66 51.43 55 41.7" aria-hidden="true">
@@ -144,6 +160,7 @@
     </svg>
     <div class="art"><div class="c1"></div><div class="c2"></div><img id="art" alt=""></div>
     <div class="info">
+      <div class="onair onair2"><span class="dot"></span><span>On air</span></div>
       <span class="station" id="station"></span>
       <h1 id="title"></h1>
       <span class="artist" id="artist"></span>
@@ -521,6 +538,59 @@
     if (q.get("boat")) nq.set("boat", q.get("boat"));
     location.href = location.pathname + "?" + nq.toString();
   }
+
+  // ---------- clock and weather (top bar): this viewer's own local time and area ----------
+  var use12 = null, pad2 = function (n) { return String(n).padStart(2, "0"); };
+  function clockTick() {
+    var d = new Date(), h = d.getHours(), m = pad2(d.getMinutes()), twelve = use12;
+    if (twelve === null) { try { twelve = new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hour12 === true; } catch (e) { twelve = false; } }
+    $("clk").textContent = twelve ? ((h % 12) || 12) + ":" + m + (h < 12 ? " AM" : " PM") : pad2(h) + ":" + m;
+  }
+  clockTick(); setInterval(clockTick, 1000);
+  var WXI = {
+    sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+    moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+    partly: '<path d="M8 3.5v1.6M3.5 8h1.6M4.8 4.8l1.1 1.1M11.2 4.8l-1.1 1.1"/><path d="M5.6 10.6A3.4 3.4 0 0 1 11 7.6"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6-1A4 4 0 0 0 8 20z"/>',
+    partlynight: '<path d="M11.5 4.2A4 4 0 0 0 6 9.4"/><path d="M8 20h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6-1A4 4 0 0 0 8 20z"/>',
+    cloud: '<path d="M7 19h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3A4.7 4.7 0 0 0 7 19z"/>',
+    fog: '<path d="M7 14h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3"/><path d="M4 17.5h16M6 21h12"/>',
+    drizzle: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3A4.7 4.7 0 0 0 7 15z"/><path d="M9 18v1.5M13 18v1.5M17 18v1.5"/>',
+    rain: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3A4.7 4.7 0 0 0 7 15z"/><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3"/>',
+    snow: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3A4.7 4.7 0 0 0 7 15z"/><path d="M9 18.5h.01M13 18.5h.01M17 18.5h.01M11 21h.01M15 21h.01"/>',
+    storm: '<path d="M7 15h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6-1.3A4.7 4.7 0 0 0 7 15z"/><path d="M13 14.5l-2.5 4h3l-2 4"/>'
+  };
+  function wxKind(c, day) {
+    if (c <= 1) return day ? "sun" : "moon";
+    if (c === 2) return day ? "partly" : "partlynight";
+    if (c === 45 || c === 48) return "fog";
+    if (c >= 51 && c <= 57) return "drizzle";
+    if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return "rain";
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return "snow";
+    if (c >= 95) return "storm";
+    return "cloud";
+  }
+  var wxWhere = null;
+  function wxLocate() {
+    var pick = function (g) { return { lat: +g.latitude, lon: +g.longitude, city: g.city || g.region || "", cc: (g.country_code || "").toUpperCase() }; };
+    return fetch("https://get.geojs.io/v1/ip/geo.json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(pick)
+      .catch(function () { return fetch("https://ipapi.co/json/").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(pick); });
+  }
+  function wxLoad() {
+    (wxWhere ? Promise.resolve(wxWhere) : wxLocate()).then(function (w) {
+      wxWhere = w;
+      var fahr = ["US", "LR", "MM", "BS", "BZ", "KY", "PW", "FM", "MH", "PR", "GU", "VI", "AS"].indexOf(w.cc) !== -1;
+      use12 = ["US", "CA", "AU", "NZ", "PH", "IN", "PK", "EG", "SA", "MX", "CO"].indexOf(w.cc) !== -1; clockTick();
+      return fetch("https://api.open-meteo.com/v1/forecast?latitude=" + w.lat + "&longitude=" + w.lon + "&current=temperature_2m,weather_code,is_day&timezone=auto" + (fahr ? "&temperature_unit=fahrenheit" : ""))
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (d) {
+          $("wicon").innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + WXI[wxKind(d.current.weather_code, d.current.is_day === 1)] + "</svg>";
+          $("wtemp").textContent = Math.round(d.current.temperature_2m) + "°";
+          $("wplace").textContent = w.city;
+          $("wx").classList.add("ready");
+        });
+    }).catch(function () { setTimeout(wxLoad, 120000); });
+  }
+  wxLoad(); setInterval(wxLoad, 15 * 60 * 1000);
 
   // ?demo=Artist - Title shows a song without a stream (to preview the screen)
   if (q.get("demo")) showSong(q.get("demo"));
