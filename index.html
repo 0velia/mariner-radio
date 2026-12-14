@@ -73,6 +73,13 @@
   .grid button { font: inherit; font-size: 1.125rem; text-align: left; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 0.75rem; padding: 0.9rem 1.1rem; min-height: 3.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .grid button:hover, .grid button.cur { border-color: var(--acc); background: var(--btnh); }
   .listnote { font-size: 1.125rem; color: var(--mut); }
+  .tabs { display: flex; gap: 0.5rem; flex: 1; justify-content: center; flex-wrap: wrap; }
+  .tabs button { font: inherit; font-size: 1.125rem; color: var(--sub); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 0.55rem 1.2rem; min-height: 2.75rem; cursor: pointer; }
+  .tabs button:hover { border-color: var(--acc); }
+  .tabs button.on { color: var(--ontxt); background: var(--acc); border-color: var(--acc); font-weight: 600; }
+  .searchrow { display: none; gap: 0.75rem; }
+  .searchrow input { flex: 1; min-width: 0; font: inherit; font-size: 1.25rem; color: var(--txt); background: var(--btn); border: 1px solid var(--line); border-radius: 999px; padding: 0 1.4rem; height: 3rem; outline: none; }
+  .searchrow input:focus { border-color: var(--acc); }
   .vol { display: flex; align-items: center; gap: 0.5rem; }
   .vol input[type=range] { width: 7rem; accent-color: var(--acc); cursor: pointer; }
   .gear, .mute { width: 2.75rem; height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; color: var(--txt); background: transparent; border: 1px solid var(--line); border-radius: 50%; cursor: pointer; padding: 0; }
@@ -196,9 +203,11 @@
 </div>
 <div class="list" id="list">
   <div class="listhead">
-    <h2>1.FM stations</h2>
+    <h2>Stations</h2>
+    <div class="tabs" id="tabs"></div>
     <button class="close" id="close" type="button">Close</button>
   </div>
+  <div class="searchrow" id="searchrow"><input id="q" type="text" placeholder="Station, genre or country" autocomplete="off" spellcheck="false"><button class="pick" id="go" type="button">Search</button></div>
   <div class="listnote" id="listnote">Loading the station list…</div>
   <div class="panes">
     <div class="genres" id="genres"></div>
@@ -416,24 +425,81 @@
   }
   requestAnimationFrame(frame);
 
-  // ---------- station list (1.FM channels from the Radio Browser directory) ----------
-  // Picking one opens this page again with that station: Second Life passes the new address on to
-  // every viewer of the screen, so the station changes for everyone aboard.
+  // ---------- station list: 1.FM, SomaFM, Popular and Search, all from the Radio Browser directory ----------
+  // 1.FM is listed as before (secure streams preferred). SomaFM, Popular and Search list MP3 streams only,
+  // the format SL's built-in browser plays reliably; Popular and Search ask for https streams only. Picking one opens this page again with that station: Second Life
+  // passes the new address on to every viewer of the screen, so the station changes for everyone aboard.
   var MIRRORS = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"];
-  var listLoaded = false;
-  function openList() { document.body.classList.add("showlist"); if (!listLoaded) loadList(0); }
+  var SOURCES = {
+    onefm:   { label: "1.FM",    query: "search?name=1.FM&hidebroken=true&order=name&limit=300",
+               keep: function (n) { return /^1\.?\s*fm\b/i.test(n); }, clean: function (n) { return n.replace(/\s*\(www\.1\.fm\)\s*/i, "").trim(); },
+               short: function (n) { return n.replace(/^1\.?\s*fm\s*[-:·]?\s*/i, "") || n; } },
+    somafm:  { label: "SomaFM",  mp3: true, query: "search?name=SomaFM&hidebroken=true&order=name&limit=200",
+               keep: function (n) { return /soma\s*fm/i.test(n); }, clean: function (n) { return n.replace(/\s*\(?\d{2,3}\s*k(bps)?(\s*(mp3|aac\+?))?\)?\s*$/i, "").trim(); },
+               short: function (n) { return n.replace(/^soma\s*fm\s*[-:·]?\s*/i, "").replace(/\s*[-:·]?\s*soma\s*fm$/i, "") || n; } },
+    popular: { label: "Popular", mp3: true, query: "search?codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=400",
+               keep: function () { return true; }, clean: function (n) { return n.trim(); }, short: function (n) { return n; } },
+    search:  { label: "Search",  mp3: true, keep: function () { return true; }, clean: function (n) { return n.trim(); }, short: function (n) { return n; } }
+  };
+  var TAB_ORDER = ["onefm", "somafm", "popular", "search"];
+  var curTab = "onefm", cache = {};
+  try { var st0 = localStorage.getItem("mrTab"); if (SOURCES[st0]) curTab = st0; } catch (e) {}
+  function openList() { document.body.classList.add("showlist"); drawTabs(); showTab(curTab); }
   function closeList() { document.body.classList.remove("showlist"); }
   $("pick").addEventListener("click", function (e) { e.stopPropagation(); openList(); });
   $("close").addEventListener("click", function (e) { e.stopPropagation(); closeList(); });
-  function loadList(m) {
-    if (m >= MIRRORS.length) { $("listnote").textContent = "The station list couldn't be loaded right now. The radio's own stations still work from its menu."; return; }
-    fetch(MIRRORS[m] + "/json/stations/search?name=1.FM&hidebroken=true&order=name&limit=300")
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (rows) { listLoaded = true; showList(rows); })
-      .catch(function () { loadList(m + 1); });
+
+  function drawTabs() {
+    var box = $("tabs"); box.textContent = "";
+    TAB_ORDER.forEach(function (t) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = SOURCES[t].label;
+      if (t === curTab) b.className = "on";
+      b.addEventListener("click", function (e) { e.stopPropagation(); curTab = t; try { localStorage.setItem("mrTab", t); } catch (er) {} drawTabs(); showTab(t); });
+      box.appendChild(b);
+    });
   }
-  // genres like 1.fm's own: matched on the station's name and its directory tags
-  // matched in this order (a station goes to the first genre that fits), shown in display order below
+  // asks the directory, trying its mirrors in turn
+  function ask(path, m) {
+    m = m || 0;
+    if (m >= MIRRORS.length) return Promise.reject(new Error("directory unreachable"));
+    return fetch(MIRRORS[m] + "/json/stations/" + path)
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .catch(function () { return ask(path, m + 1); });
+  }
+  function showTab(t) {
+    $("searchrow").style.display = t === "search" ? "flex" : "none";
+    if (t === "search") {
+      if (cache.search) { showList(cache.search, "search"); return; }
+      groups = {}; genreOrder = []; drawGenres(); $("grid").textContent = "";
+      $("listnote").textContent = "Search by station name, genre or country (for example jazz, BBC or Indonesia).";
+      setTimeout(function () { $("q").focus(); }, 50);
+      return;
+    }
+    if (cache[t]) { showList(cache[t], t); return; }
+    $("listnote").textContent = "Loading " + SOURCES[t].label + " stations…"; $("grid").textContent = ""; $("genres").textContent = "";
+    ask(SOURCES[t].query)
+      .then(function (rows) { cache[t] = rows; if (curTab === t) showList(rows, t); })
+      .catch(function () { if (curTab === t) $("listnote").textContent = "The station list couldn't be loaded right now. The radio's own stations still work from its menu."; });
+  }
+  function runSearch() {
+    var q = $("q").value.trim();
+    if (q.length < 2) { $("listnote").textContent = "Type at least two letters."; return; }
+    $("listnote").textContent = "Searching for “" + q + "”…"; $("grid").textContent = ""; $("genres").textContent = "";
+    var tail = "&codec=MP3&is_https=true&hidebroken=true&order=votes&reverse=true&limit=150", e = encodeURIComponent(q);
+    Promise.all([ask("search?name=" + e + tail).catch(function () { return []; }),
+                 ask("search?tag=" + e + tail).catch(function () { return []; }),
+                 ask("search?country=" + e + tail).catch(function () { return []; })])
+      .then(function (r) {
+        cache.search = r[0].concat(r[1], r[2]);
+        if (curTab === "search") showList(cache.search, "search", q);
+      });
+  }
+  $("go").addEventListener("click", function (e) { e.stopPropagation(); runSearch(); });
+  $("q").addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter") runSearch(); });
+  $("q").addEventListener("click", function (e) { e.stopPropagation(); });
+
+  // genres: matched on the station's name and its directory tags, in this order (a station goes to the
+  // first genre that fits), shown in display order below
   var GENRES = [
     ["Holiday", /christmas|xmas|holiday/],
     ["Country", /country|bluegrass|americana|western/],
@@ -443,35 +509,46 @@
     ["Rock", /rock|metal|alternative|indie|grunge|punk/],
     ["Soul, R&B & Urban", /soul|funk|r&b|rnb|urban|hip ?hop|rap|reggae|motown/],
     ["Dance & Electronic", /trance|house|techno|electro|dance|edm|club|dubstep|drum|bass|deep|progressive|chillstep|hardstyle/],
-    ["Chill & Lounge", /lounge|chill|ambient|spa|relax|smooth|bossa|cafe|downtempo|new age|meditation/],
+    ["Chill & Lounge", /lounge|chill|ambient|spa|relax|smooth|bossa|cafe|downtempo|new age|meditation|lofi|lo-fi/],
     ["Latin & World", /latin|salsa|world|tango|reggaeton|brazil|afro|bollywood|french|italian|greek/],
+    ["News & Talk", /news|talk|sport|public radio|npr|bbc|information/],
     ["Pop & Hits", /pop|top ?40|hits|adult contemporary|\bac\b|chart/]
   ];
-  var groups = {}, genreOrder = [], curGenre = null;
+  var DISPLAY = ["Dance & Electronic", "Chill & Lounge", "Pop & Hits", "Decades & Oldies", "Rock", "Jazz & Blues", "Soul, R&B & Urban", "Country", "Classical", "Latin & World", "News & Talk", "Holiday", "More stations"];
+  var groups = {}, genreOrder = [], curGenre = null, curShort = function (n) { return n; };
   function genreOf(name, tags) {
     var txt = (name + " " + tags).toLowerCase();
     for (var i = 0; i < GENRES.length; i++) if (GENRES[i][1].test(txt)) return GENRES[i][0];
     return "More stations";
   }
-  function showList(rows) {
-    // one entry per channel: prefer a secure (https) stream, then the higher bitrate
+  function showList(rows, t, q) {
+    var src = SOURCES[t];
+    curShort = src.short;
+    // one entry per station: prefer a secure (https) stream, then the higher bitrate and more votes
     var best = {};
     rows.forEach(function (r) {
-      var name = String(r.name || "").replace(/\s*\(www\.1\.fm\)\s*/i, "").trim();
+      var name = src.clean(String(r.name || ""));
       var url = r.url_resolved || r.url || "";
-      if (!/^1\.?\s*fm\b/i.test(name) || !/^https?:\/\//.test(url)) return;
-      var key = name.toLowerCase(), score = (url.indexOf("https:") === 0 ? 100000 : 0) + (r.bitrate || 0);
-      if (!best[key] || score > best[key].score) best[key] = { name: name, url: url, score: score, tags: String(r.tags || "") };
+      if (!name || !src.keep(name) || !/^https?:\/\//.test(url)) return;
+      if (src.mp3 && r.codec && String(r.codec).toUpperCase() !== "MP3") return;
+      var key = name.toLowerCase(), score = (url.indexOf("https:") === 0 ? 100000 : 0) + (r.bitrate || 0) + (r.votes || 0) / 1000;
+      if (!best[key] || score > best[key].score) best[key] = { name: name, url: url, score: score, votes: r.votes || 0, tags: String(r.tags || "") };
     });
-    var list = Object.keys(best).map(function (k) { return best[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
-    if (!list.length) { $("listnote").textContent = "No 1.FM stations found in the directory right now."; return; }
+    var list = Object.keys(best).map(function (k) { return best[k]; });
+    if (t === "popular" || t === "search") list.sort(function (a, b) { return b.votes - a.votes; });
+    else list.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
+    if (!list.length) {
+      groups = {}; genreOrder = []; drawGenres(); $("grid").textContent = "";
+      $("listnote").textContent = t === "search" ? "No stations found for “" + q + "” that play in Second Life. Try another word." : "No " + src.label + " stations found in the directory right now.";
+      return;
+    }
     groups = {};
     list.forEach(function (st) { var g = genreOf(st.name, st.tags); (groups[g] = groups[g] || []).push(st); });
-    genreOrder = ["Dance & Electronic", "Chill & Lounge", "Pop & Hits", "Decades & Oldies", "Rock", "Jazz & Blues", "Soul, R&B & Urban", "Country", "Classical", "Latin & World", "Holiday", "More stations"].filter(function (g) { return groups[g]; });
-    $("listnote").textContent = list.length + " stations. Pick a genre, then a station: it plays for everyone aboard.";
-    // open on the genre that is playing now
+    genreOrder = DISPLAY.filter(function (g) { return groups[g]; });
+    if (genreOrder.length > 1) { groups["All"] = list; genreOrder.unshift("All"); }
+    $("listnote").textContent = list.length + " stations" + (q ? " for “" + q + "”" : "") + ". Pick a station: it plays for everyone aboard.";
     curGenre = genreOrder[0];
-    genreOrder.forEach(function (g) { groups[g].forEach(function (st) { if (st.url === STREAM) curGenre = g; }); });
+    if (t !== "popular" && t !== "search") genreOrder.forEach(function (g) { if (g !== "All") groups[g].forEach(function (st) { if (st.url === STREAM) curGenre = g; }); });
     drawGenres(); drawChannels();
   }
   function drawGenres() {
@@ -479,9 +556,9 @@
     genreOrder.forEach(function (g) {
       var b = document.createElement("button");
       b.type = "button"; if (g === curGenre) b.className = "on";
-      var t = document.createElement("b"); t.style.fontWeight = "inherit"; t.textContent = g;
+      var tt = document.createElement("b"); tt.style.fontWeight = "inherit"; tt.textContent = g;
       var c = document.createElement("span"); c.textContent = groups[g].length;
-      b.appendChild(t); b.appendChild(c);
+      b.appendChild(tt); b.appendChild(c);
       b.addEventListener("click", function (e) { e.stopPropagation(); curGenre = g; drawGenres(); drawChannels(); });
       box.appendChild(b);
     });
@@ -490,7 +567,7 @@
     var grid = $("grid"); grid.textContent = ""; grid.scrollTop = 0;
     (groups[curGenre] || []).forEach(function (st) {
       var b = document.createElement("button");
-      b.type = "button"; b.textContent = st.name.replace(/^1\.?\s*fm\s*[-:·]?\s*/i, "") || st.name; b.title = st.name;
+      b.type = "button"; b.textContent = curShort(st.name); b.title = st.name;
       if (st.url === STREAM) b.className = "cur";
       b.addEventListener("click", function (e) { e.stopPropagation(); tune(st.name, st.url); });
       grid.appendChild(b);
